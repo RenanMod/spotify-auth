@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spotify for ZeppOS — Auth</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Circular", "Helvetica Neue", Helvetica, Arial, sans-serif;
+      background: #121212;
+      color: #fff;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 16px;
+    }
+
+    .card {
+      background: #1e1e1e;
+      border-radius: 16px;
+      padding: 40px 32px;
+      max-width: 480px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    }
+
+    .logo { margin-bottom: 28px; }
+    .logo svg { width: 120px; }
+
+    h1 { font-size: 22px; font-weight: 700; margin-bottom: 8px; }
+    .subtitle { color: #b3b3b3; font-size: 14px; margin-bottom: 32px; line-height: 1.5; }
+
+    /* ── States ── */
+    #state-loading, #state-success, #state-error, #state-login { display: none; }
+    #state-loading.active, #state-success.active, #state-error.active, #state-login.active { display: block; }
+
+    /* Login button */
+    .btn {
+      display: inline-block;
+      background: #1db954;
+      color: #000;
+      font-weight: 700;
+      font-size: 15px;
+      border: none;
+      border-radius: 500px;
+      padding: 14px 36px;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.15s;
+      letter-spacing: 0.5px;
+    }
+    .btn:hover { background: #1ed760; }
+    .btn-outline {
+      background: transparent;
+      color: #1db954;
+      border: 2px solid #1db954;
+      margin-top: 12px;
+    }
+    .btn-outline:hover { background: #1db95415; }
+
+    /* Spinner */
+    .spinner {
+      width: 44px; height: 44px;
+      border: 4px solid #333;
+      border-top-color: #1db954;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 20px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Token box */
+    .token-box {
+      background: #282828;
+      border-radius: 10px;
+      padding: 16px;
+      margin: 20px 0;
+      word-break: break-all;
+      font-size: 13px;
+      color: #b3b3b3;
+      text-align: left;
+      position: relative;
+    }
+    .token-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #1db954;
+      margin-bottom: 8px;
+    }
+    .token-value {
+      font-family: monospace;
+      font-size: 12px;
+      color: #fff;
+      line-height: 1.6;
+      user-select: all;
+    }
+
+    .copy-btn {
+      display: block;
+      width: 100%;
+      background: #1db954;
+      color: #000;
+      font-weight: 700;
+      font-size: 14px;
+      border: none;
+      border-radius: 8px;
+      padding: 12px;
+      cursor: pointer;
+      margin-top: 10px;
+      transition: background 0.15s;
+    }
+    .copy-btn:hover { background: #1ed760; }
+    .copy-btn.copied { background: #535353; color: #fff; }
+
+    .steps {
+      text-align: left;
+      margin: 20px 0;
+      counter-reset: step;
+    }
+    .step {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 14px;
+      font-size: 14px;
+      color: #b3b3b3;
+      line-height: 1.5;
+    }
+    .step-num {
+      flex-shrink: 0;
+      width: 24px; height: 24px;
+      background: #1db954;
+      color: #000;
+      border-radius: 50%;
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .error-icon { font-size: 48px; margin-bottom: 12px; }
+    .error-msg { color: #f15e6c; font-size: 14px; margin: 12px 0; }
+
+    .success-icon { font-size: 48px; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+<div class="card">
+  <div class="logo">
+    <!-- Spotify wordmark SVG -->
+    <svg viewBox="0 0 167 50" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M25 0C11.193 0 0 11.193 0 25s11.193 25 25 25 25-11.193 25-25S38.807 0 25 0zm11.461 36.077a1.558 1.558 0 01-2.143.519c-5.872-3.588-13.263-4.4-21.966-2.41a1.558 1.558 0 01-.693-3.036c9.521-2.176 17.694-1.239 24.283 2.784a1.558 1.558 0 01.519 2.143zm3.059-6.809a1.95 1.95 0 01-2.678.641C30.513 26.006 22.017 24.5 11.741 27.459a1.95 1.95 0 01-1.073-3.745c11.528-3.306 21.248-1.583 29.211 3.876a1.95 1.95 0 01.641 2.678zm.263-7.094C32.978 17.98 21.81 17.6 11.93 20.466a2.341 2.341 0 01-1.288-4.5c11.272-3.228 23.813-2.784 33.241 3.14a2.341 2.341 0 01-2.1 4.068z" fill="#1db954"/>
+      <path d="M61.234 22.946c-4.177-1-4.916-1.7-4.916-3.171 0-1.392 1.314-2.328 3.267-2.328 1.9 0 3.788.716 5.754 2.191a.265.265 0 00.373-.063l2.485-3.507a.265.265 0 00-.055-.364c-2.374-1.843-5.037-2.74-8.5-2.74-4.788 0-8.133 2.872-8.133 6.978 0 4.387 2.873 5.937 7.575 7.065 3.992.916 4.651 1.674 4.651 3.065 0 1.532-1.37 2.483-3.579 2.483-2.454 0-4.46-.826-6.701-2.762a.265.265 0 00-.378.032l-2.785 3.324a.265.265 0 00.027.369c2.623 2.344 5.85 3.582 9.736 3.582 5.178 0 8.524-2.823 8.524-7.192 0-3.682-2.192-5.706-7.345-6.962zM83.68 18.51c-2.29 0-4.171.896-5.71 2.72v-2.139a.265.265 0 00-.265-.265h-4.525a.265.265 0 00-.265.265v22.352a.265.265 0 00.265.265h4.525a.265.265 0 00.265-.265V34.81c1.54 1.716 3.42 2.553 5.71 2.553 4.247 0 8.543-3.27 8.543-9.43 0-6.158-4.296-9.423-8.543-9.423zm3.823 9.423c0 2.99-1.843 5.074-4.48 5.074-2.608 0-4.572-2.178-4.572-5.074 0-2.897 1.964-5.075 4.572-5.075 2.621 0 4.48 2.128 4.48 5.075zM102.218 13.578c-1.65 0-2.99 1.341-2.99 2.99 0 1.651 1.34 2.991 2.99 2.991 1.65 0 2.99-1.34 2.99-2.99 0-1.65-1.34-2.99-2.99-2.99zM99.958 37.098h4.525a.265.265 0 00.265-.265V19.091a.265.265 0 00-.265-.265h-4.525a.265.265 0 00-.265.265v17.742a.265.265 0 00.265.265zM120.143 18.826h-4.975v-4.766a.265.265 0 00-.265-.265h-4.525a.265.265 0 00-.265.265v4.766h-2.176a.265.265 0 00-.265.265v3.96a.265.265 0 00.265.265h2.176v10.29c0 4.16 2.07 6.268 6.153 6.268 1.659 0 3.033-.343 4.323-1.077a.265.265 0 00.134-.23v-3.773a.265.265 0 00-.386-.235c-.885.47-1.74.688-2.694.688-1.474 0-2.13-.668-2.13-2.169v-9.762h4.975a.265.265 0 00.265-.265v-3.96a.265.265 0 00-.265-.265h-.545zM140.047 18.826h-4.525a.265.265 0 00-.265.265v.972c-1.557-1.017-3.374-1.553-5.384-1.553-5.443 0-9.807 4.367-9.807 9.81 0 5.443 4.364 9.81 9.807 9.81 2.01 0 3.827-.536 5.384-1.553v.256a.265.265 0 00.265.265h4.525a.265.265 0 00.265-.265V19.091a.265.265 0 00-.265-.265zm-4.79 9.497c0 2.964-2.343 5.097-5.573 5.097-3.03 0-5.279-2.247-5.279-5.097 0-2.85 2.25-5.097 5.28-5.097 3.229 0 5.572 2.133 5.572 5.097zM154.897 18.826h-4.975v-4.766a.265.265 0 00-.265-.265h-4.525a.265.265 0 00-.265.265v4.766h-2.176a.265.265 0 00-.265.265v3.96a.265.265 0 00.265.265h2.176v10.29c0 4.16 2.07 6.268 6.153 6.268 1.659 0 3.033-.343 4.323-1.077a.265.265 0 00.134-.23v-3.773a.265.265 0 00-.386-.235c-.885.47-1.74.688-2.694.688-1.474 0-2.13-.668-2.13-2.169v-9.762h4.975a.265.265 0 00.265-.265v-3.96a.265.265 0 00-.265-.265h-.545z" fill="#fff"/>
+    </svg>
+  </div>
+
+  <!-- LOGIN STATE -->
+  <div id="state-login">
+    <h1>Connect to Spotify</h1>
+    <p class="subtitle">Authorize access so your Amazfit watch can control Spotify playback.</p>
+    <div class="steps">
+      <div class="step"><div class="step-num">1</div><div>Click the button below and log in to Spotify</div></div>
+      <div class="step"><div class="step-num">2</div><div>This page will show your <strong>Refresh Token</strong></div></div>
+      <div class="step"><div class="step-num">3</div><div>Copy it and paste into the Zepp app Settings page</div></div>
+    </div>
+    <a id="login-btn" class="btn" href="#">Log in with Spotify</a>
+  </div>
+
+  <!-- LOADING STATE -->
+  <div id="state-loading">
+    <div class="spinner"></div>
+    <h1>Authenticating…</h1>
+    <p class="subtitle">Exchanging your authorization code with Spotify. Please wait.</p>
+  </div>
+
+  <!-- SUCCESS STATE -->
+  <div id="state-success">
+    <div class="success-icon">✅</div>
+    <h1>You're connected!</h1>
+    <p class="subtitle">Copy the refresh token below and paste it in the Zepp app Settings page under <strong>"MANUAL LOG IN"</strong>.</p>
+
+    <div class="token-box">
+      <div class="token-label">Refresh Token</div>
+      <div class="token-value" id="refresh-token-display"></div>
+    </div>
+    <button class="copy-btn" id="copy-refresh-btn" onclick="copyToken('refresh')">Copy Refresh Token</button>
+
+    <details style="margin-top:24px;text-align:left">
+      <summary style="cursor:pointer;color:#b3b3b3;font-size:13px">Show Access Token (optional)</summary>
+      <div class="token-box" style="margin-top:12px">
+        <div class="token-label">Access Token</div>
+        <div class="token-value" id="access-token-display"></div>
+      </div>
+      <button class="copy-btn" id="copy-access-btn" onclick="copyToken('access')">Copy Access Token</button>
+    </details>
+
+    <p style="margin-top:24px;color:#b3b3b3;font-size:12px">You can close this page after copying the token.</p>
+  </div>
+
+  <!-- ERROR STATE -->
+  <div id="state-error">
+    <div class="error-icon">❌</div>
+    <h1>Authentication failed</h1>
+    <p class="error-msg" id="error-msg"></p>
+    <a class="btn btn-outline" href="javascript:location.reload()">Try again</a>
+  </div>
+</div>
+
+<script>
+  // ── Config ────────────────────────────────────────────────────────────────
+  // These are read from the URL hash so you can deploy this page once
+  // and use it with any Client ID — no server needed.
+  // The auth URL is built with PKCE so the Client Secret is never needed here.
+
+  const REDIRECT_URI = location.origin + location.pathname; // this page itself
+  const SCOPES = [
+    "ugc-image-upload",
+    "user-read-playback-state",
+    "user-modify-playback-state",
+    "user-read-currently-playing",
+    "app-remote-control",
+    "streaming",
+    "playlist-read-private",
+    "playlist-read-collaborative",
+    "playlist-modify-private",
+    "playlist-modify-public",
+    "user-follow-modify",
+    "user-follow-read",
+    "user-read-playback-position",
+    "user-top-read",
+    "user-read-recently-played",
+    "user-library-modify",
+    "user-library-read",
+    "user-read-email",
+    "user-read-private",
+  ].join(" ");
+
+  // ── PKCE helpers ──────────────────────────────────────────────────────────
+  function generateVerifier(len = 128) {
+    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
+    const arr = crypto.getRandomValues(new Uint8Array(len));
+    return Array.from(arr, b => chars[b % chars.length]).join("");
+  }
+
+  async function generateChallenge(verifier) {
+    const data = new TextEncoder().encode(verifier);
+    const digest = await crypto.subtle.digest("SHA-256", data);
+    return btoa(String.fromCharCode(...new Uint8Array(digest)))
+      .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  // ── State helpers ─────────────────────────────────────────────────────────
+  function showState(id) {
+    ["state-login","state-loading","state-success","state-error"].forEach(s => {
+      document.getElementById(s).classList.toggle("active", s === id);
+    });
+  }
+
+  function showError(msg) {
+    document.getElementById("error-msg").textContent = msg;
+    showState("state-error");
+  }
+
+  // ── Copy helper ───────────────────────────────────────────────────────────
+  function copyToken(type) {
+    const el = document.getElementById(type === "refresh" ? "refresh-token-display" : "access-token-display");
+    const btn = document.getElementById(type === "refresh" ? "copy-refresh-btn" : "copy-access-btn");
+    navigator.clipboard.writeText(el.textContent).then(() => {
+      btn.textContent = "Copied!";
+      btn.classList.add("copied");
+      setTimeout(() => {
+        btn.textContent = type === "refresh" ? "Copy Refresh Token" : "Copy Access Token";
+        btn.classList.remove("copied");
+      }, 2000);
+    });
+  }
+
+  // ── Token exchange ────────────────────────────────────────────────────────
+  async function exchangeCode(code, verifier, clientId) {
+    const body = new URLSearchParams({
+      grant_type:    "authorization_code",
+      code,
+      redirect_uri:  REDIRECT_URI,
+      client_id:     clientId,
+      code_verifier: verifier,
+    });
+
+    const res = await fetch("https://accounts.spotify.com/api/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: body.toString(),
+    });
+
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error_description || data.error || "Unknown error");
+    return data;
+  }
+
+  // ── Main ──────────────────────────────────────────────────────────────────
+  (async () => {
+    const params   = new URLSearchParams(location.search);
+    const code     = params.get("code");
+    const errorP   = params.get("error");
+    const clientId = params.get("client_id") || sessionStorage.getItem("spotify_client_id") || "";
+
+    // Error returned by Spotify
+    if (errorP) {
+      showError("Spotify returned an error: " + errorP);
+      return;
+    }
+
+    // We have a code → exchange it
+    if (code) {
+      showState("state-loading");
+      const verifier = sessionStorage.getItem("pkce_verifier");
+      const storedClientId = sessionStorage.getItem("spotify_client_id");
+
+      if (!verifier || !storedClientId) {
+        showError("Session expired. Please start the login flow again.");
+        showState("state-error");
+        return;
+      }
+
+      // Clean URL (remove code from address bar)
+      history.replaceState({}, document.title, location.pathname);
+
+      try {
+        const data = await exchangeCode(code, verifier, storedClientId);
+        sessionStorage.removeItem("pkce_verifier");
+
+        document.getElementById("refresh-token-display").textContent = data.refresh_token || "(not returned)";
+        document.getElementById("access-token-display").textContent  = data.access_token  || "(not returned)";
+        showState("state-success");
+      } catch (e) {
+        showError("Token exchange failed: " + e.message);
+      }
+      return;
+    }
+
+    // No code → show login screen
+    showState("state-login");
+
+    // Build login URL dynamically when button is clicked
+    document.getElementById("login-btn").addEventListener("click", async (e) => {
+      e.preventDefault();
+
+      // Read client_id from URL param or prompt
+      let cid = new URLSearchParams(location.search).get("client_id") || "";
+      if (!cid) {
+        cid = prompt("Enter your Spotify Client ID:");
+        if (!cid) return;
+      }
+
+      sessionStorage.setItem("spotify_client_id", cid);
+
+      const verifier  = generateVerifier();
+      const challenge = await generateChallenge(verifier);
+      sessionStorage.setItem("pkce_verifier", verifier);
+
+      const authParams = new URLSearchParams({
+        client_id:             cid,
+        response_type:         "code",
+        redirect_uri:          REDIRECT_URI,
+        scope:                 SCOPES,
+        code_challenge_method: "S256",
+        code_challenge:        challenge,
+        show_dialog:           "false",
+      });
+
+      location.href = "https://accounts.spotify.com/authorize?" + authParams.toString();
+    });
+
+    // Pre-fill client_id in login URL if passed as param
+    if (clientId) {
+      document.getElementById("login-btn").href = "#";
+    }
+  })();
+</script>
+</body>
+</html>
